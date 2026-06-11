@@ -93,24 +93,24 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
     var totalbytes = 0L
     val transferListener = object : TransferListener {
         override fun onTransferInitializing(
-                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
-                                           ) {
+            source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
+        ) {
         }
 
         override fun onTransferStart(
-                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
-                                    ) {
+            source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
+        ) {
         }
 
         override fun onBytesTransferred(
-                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int
-                                       ) {
+            source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int
+        ) {
             totalbytes += bytesTransferred.toLong()
         }
 
         override fun onTransferEnd(
-                source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
-                                  ) {
+            source: DataSource, dataSpec: DataSpec, isNetwork: Boolean
+        ) {
         }
     }
 
@@ -208,8 +208,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         liveHeaders["connection"] = "Upgrade"
 
         layoutParams = ViewGroup.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
-                                             )
+            LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
+        )
 
         inflate(context, R.layout.dd_player, this)
         Log.d("DDPlayer", "init")
@@ -286,10 +286,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         danmuList.remove(danmu)
                         danmuListViewAdapter.notifyDataSetInvalidated()
                     }
+
                     R.id.danmu_clear_all -> {
                         danmuList.removeAll(danmuList)
                         danmuListViewAdapter.notifyDataSetInvalidated()
                     }
+
                     R.id.danmu_copy -> {
                         context.getSystemService(Context.CLIPBOARD_SERVICE)?.apply {
                             if (this is ClipboardManager) {
@@ -359,10 +361,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         interpreterList.remove(danmu)
                         interpreterViewAdapter.notifyDataSetInvalidated()
                     }
+
                     R.id.danmu_clear_all -> {
                         interpreterList.removeAll(interpreterList)
                         interpreterViewAdapter.notifyDataSetInvalidated()
                     }
+
                     R.id.danmu_copy -> {
                         context.getSystemService(Context.CLIPBOARD_SERVICE)?.apply {
                             if (this is ClipboardManager) {
@@ -469,12 +473,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             showControlBar()
 
             startDragAndDrop(
-                    ClipData(
-                            "layoutId",
-                            arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
-                            ClipData.Item(this@DDPlayer.playerId.toString())
-                            ), DragShadowBuilder(shadowView), null, DRAG_FLAG_GLOBAL
-                            )
+                ClipData(
+                    "layoutId",
+                    arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
+                    ClipData.Item(this@DDPlayer.playerId.toString())
+                ), DragShadowBuilder(shadowView), null, DRAG_FLAG_GLOBAL
+            )
             return@setOnLongClickListener true
         }
 
@@ -745,7 +749,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             }
             catch (e: Exception) {
                 field = null
-                Log.e("room init",e.toString())
+                Log.e("room init", e.toString())
                 return
             }
             // 到这了就表示不为空了，开始加载
@@ -784,10 +788,10 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
     private fun getBasicinfo() {
         OkHttpClient().newCall(
-                Request.Builder()
-                    .url("https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom?room_id=${roomId}")
-                    .headers(headers).build()
-                              ).enqueue(object : Callback {
+            Request.Builder()
+                .url("https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom?room_id=${roomId}")
+                .headers(headers).build()
+        ).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.d("Exception", "Request failed: $e")
                 myHandler.post {
@@ -816,7 +820,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         val liveStatus = if (roomInfo.getInt("live_status") == 1) "" else "(未开播)"
                         val uname = anchorInfo.getString("uname")
                         val face = anchorInfo.getString("face").replace("http://", "https://")
-            //                            Log.d("shadowFaceImg", shadowFaceImg)
+                        //                            Log.d("shadowFaceImg", shadowFaceImg)
                         myHandler.post {
                             playerNameBtn.text = "#${playerId + 1}: $liveStatus$uname"
                             shadowTextView.text = "#${playerId + 1}"
@@ -824,7 +828,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                 Glide.with(context).load(face).circleCrop()
                                     .into(shadowFaceImg) // 用于拖动的头像view
 
-                            } catch (e: Exception) {
+                            }
+                            catch (e: Exception) {
                                 shadowFaceImg.setImageDrawable(null)
                                 Log.e("face", e.toString())
                             }
@@ -834,10 +839,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             connectVideo()
                             // 连接弹幕socket
                             getDanmuInfo()
-                        } else {
+                        }
+                        else {
 
                         }
-                    } catch (e: Exception) {
+                    }
+                    catch (e: Exception) {
                         Log.d("Exception", "Request failed: $e")
                         myHandler.post {
                             addMsg("[系统]获取用户信息失败，${e}")
@@ -852,15 +859,15 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         val params = mapOf("id" to roomId!!, "type" to "0", "web_location" to "444.8")
         val signedParams = encWbi(params, img_key, sub_key)
         val url =
-                "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo".toHttpUrlOrNull()!!
-                    .newBuilder().apply {
-                        signedParams.forEach { (key, value) ->
-                            addQueryParameter(key, value.toString())
-                        }
-                    }.build()
+            "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo".toHttpUrlOrNull()!!
+                .newBuilder().apply {
+                    signedParams.forEach { (key, value) ->
+                        addQueryParameter(key, value.toString())
+                    }
+                }.build()
         OkHttpClient().newCall(
-                Request.Builder().url(url).headers(liveHeaders.build()).build()
-                              ).enqueue(object : Callback {
+            Request.Builder().url(url).headers(liveHeaders.build()).build()
+        ).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.d("Exception", "Request failed: $e")
                 myHandler.post {
@@ -889,7 +896,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         Log.d("Updated Token", token)
                         Log.d("Updated Host", host)
                         connectDanmu()
-                    } catch (e: Exception) {
+                    }
+                    catch (e: Exception) {
                         Log.d("Exception", "Parsing error: $e")
                         myHandler.post {
                             addMsg("[系统]连接弹幕失败，${e}")
@@ -908,10 +916,10 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
         // 加载视频流信息
         OkHttpClient().newCall(
-                Request.Builder()
-                    .url("https://api.live.bilibili.com/room/v1/Room/playUrl?cid=$roomId&qn=$qn&platform=web")
-                    .headers(headers).build()
-                              ).enqueue(object : Callback {
+            Request.Builder()
+                .url("https://api.live.bilibili.com/room/v1/Room/playUrl?cid=$roomId&qn=$qn&platform=web")
+                .headers(headers).build()
+        ).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.d("Exception", "Request failed: $e")
                 myHandler.post {
@@ -940,7 +948,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             }
                         }
 
-                    } catch (e: Exception) {
+                    }
+                    catch (e: Exception) {
                         Log.d("Exception", "Request failed: $e")
                         myHandler.post {
                             addMsg("[系统] 获取播放链接失败，${e}")
@@ -989,7 +998,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                 qn = 10000
                             }
                         }
-                    } catch (e: Exception) {
+                    }
+                    catch (e: Exception) {
                         Log.d("Exception", "URL parsing error: $e")
                     }
                     val dataSourceFactory =
@@ -1041,28 +1051,29 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             })
                             playing = true
 
-            //                                override fun onPlaybackStateChanged(state: Int) {
-            //                                    super.onPlaybackStateChanged(state)
-            //                                    if (state == Player.STATE_ENDED || state == Player.STATE_IDLE) {
-            //                                        // 播放结束或空闲时，尝试重新加载媒体
-            //                                        val msg =
-            //                                                if (state == Player.STATE_ENDED) "STATE_ENDED" else "STATE_IDLE"
-            //                                        refreshPlayer(msg)
-            //                                    }
-            //                                }
-            //                            })
+                            //                                override fun onPlaybackStateChanged(state: Int) {
+                            //                                    super.onPlaybackStateChanged(state)
+                            //                                    if (state == Player.STATE_ENDED || state == Player.STATE_IDLE) {
+                            //                                        // 播放结束或空闲时，尝试重新加载媒体
+                            //                                        val msg =
+                            //                                                if (state == Player.STATE_ENDED) "STATE_ENDED" else "STATE_IDLE"
+                            //                                        refreshPlayer(msg)
+                            //                                    }
+                            //                                }
+                            //                            })
 
 
-            //                                val factory = DefaultHttpDataSource.Factory()
-            //                                factory.setDefaultRequestProperties(mapOf(
-            //                                    "User-Agent" to WebView(context).settings.userAgentString,
-            //                                    "Referer" to "https://live.bilibili.com/"
-            //                                ))
-            //                                val mediaSource = ProgressiveMediaSource.Factory(factory)
-            //                                    .createMediaSource(MediaItem.fromUri(url))
-            //                                player!!.setMediaSource(mediaSource)
+                            //                                val factory = DefaultHttpDataSource.Factory()
+                            //                                factory.setDefaultRequestProperties(mapOf(
+                            //                                    "User-Agent" to WebView(context).settings.userAgentString,
+                            //                                    "Referer" to "https://live.bilibili.com/"
+                            //                                ))
+                            //                                val mediaSource = ProgressiveMediaSource.Factory(factory)
+                            //                                    .createMediaSource(MediaItem.fromUri(url))
+                            //                                player!!.setMediaSource(mediaSource)
                         }
-                    } else {
+                    }
+                    else {
                         Log.d("debug54", "record")
                         var total: Long = 0
 
@@ -1073,26 +1084,27 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                     Log.d("isplaying", isPlaying.toString())
                                     if (isPlaying) {
                                         recordingView.visibility = VISIBLE
-            //                                            recordingDuration.text = "0:00"
+                                        //                                            recordingDuration.text = "0:00"
                                         recordingSize.text = RecordingUtils.byteString(total)
                                         recordingTimer = Timer()
                                         recordingTimer!!.schedule(object : TimerTask() {
                                             override fun run() {
                                                 myHandler.post {
                                                     recordingDurationLong += 1
-            //                                                        recordingDuration.text = ByteUtils.minuteString(recordingDurationLong)
+                                                    //                                                        recordingDuration.text = ByteUtils.minuteString(recordingDurationLong)
                                                     recordingSize.text =
                                                         RecordingUtils.byteString(total)
                                                 }
 
                                             }
                                         }, 1000, 1000)
-                                    } else {
+                                    }
+                                    else {
                                         Handler(Looper.getMainLooper()).post {
-            //                                                if (isRecording) {
-            //                                                    isRecording = false
-            //                                                    roomId = this@DDPlayer.roomId
-            //                                                }
+                                            //                                                if (isRecording) {
+                                            //                                                    isRecording = false
+                                            //                                                    roomId = this@DDPlayer.roomId
+                                            //                                                }
                                             player?.play()
                                         }
                                     }
@@ -1112,13 +1124,13 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             override fun onResponse(call: Call, response: Response) {
                                 Log.d("debug54", "response.code ${response.code}")
                                 response.header("Content-Type", "")?.let { Log.d("debug54", it) }
-            //                                    if (response.code != 475) {
-            //                                        __handler.post {
-            //                                            isRecording = false
-            //                                            roomId = this@DDPlayer.roomId
-            //                                        }
-            //                                        return
-            //                                    }
+                                //                                    if (response.code != 475) {
+                                //                                        __handler.post {
+                                //                                            isRecording = false
+                                //                                            roomId = this@DDPlayer.roomId
+                                //                                        }
+                                //                                        return
+                                //                                    }
                                 try {
                                     val byteStream = response.body.byteStream()
                                     val dir =
@@ -1160,7 +1172,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                     }
                                     outputStream.close()
 
-                                } catch (e: Exception) {
+                                }
+                                catch (e: Exception) {
                                     e.printStackTrace()
                                     if (isRecording) {
                                         isRecording = false
@@ -1231,9 +1244,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
     var reconnecting = false
     fun connectDanmu() {
         // 连接弹幕
-        socket = OkHttpClient.Builder().build()
-            .newWebSocket(Request.Builder().url("wss://${host}:2245/sub")
-                              .headers(liveHeaders.build()).build(), object : WebSocketListener() {
+        socket = OkHttpClient.Builder().build().newWebSocket(
+            Request.Builder().url("wss://${host}:2245/sub").headers(liveHeaders.build()).build(),
+            object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     super.onOpen(webSocket, response)
                     Log.d("danmu", "open")
@@ -1247,12 +1260,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         val ver = 1
                         val seq = 1
 
-                        val buffer = ByteBuffer.allocate(packetLength)
-                            .putInt(packetLength) // Packet length
-                            .putShort(headerLength.toShort()) // Header length
-                            .putShort(ver.toShort()) // Protocol version
-                            .putInt(op) // Operation
-                            .putInt(seq) // Sequence ID
+                        val buffer =
+                            ByteBuffer.allocate(packetLength).putInt(packetLength) // Packet length
+                                .putShort(headerLength.toShort()) // Header length
+                                .putShort(ver.toShort()) // Protocol version
+                                .putInt(op) // Operation
+                                .putInt(seq) // Sequence ID
 
                         return buffer.put(body).array()
                     }
@@ -1290,8 +1303,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
 
                 override fun onMessage(
-                        webSocket: WebSocket, bytes: ByteString
-                                      ) {
+                    webSocket: WebSocket, bytes: ByteString
+                ) {
                     super.onMessage(webSocket, bytes)
                     val byteArray = bytes.toByteArray()
 //                Log.d("danmu", bytes.hex())
@@ -1305,8 +1318,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
                         // 解压
                         val bis = ByteArrayInputStream(
-                                byteArray, 16, byteArray.size - 16
-                                                      )
+                            byteArray, 16, byteArray.size - 16
+                        )
                         var iis: InputStream? = null
                         if (byteArray[7] == 3.toByte()) {
                             iis = BrotliInputStream(bis)
@@ -1342,8 +1355,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                 val nextLen = b2 * 256 + b3
 //                                Log.d("danmu", "$nextLen = $b2 *256 + $b3 / $len / ${unzipped.size}")
                                 val jstr = String(
-                                        unzipped, len + 16, nextLen - 16, Charsets.UTF_8
-                                                 )
+                                    unzipped, len + 16, nextLen - 16, Charsets.UTF_8
+                                )
 //                            Log.d("danmu", jstr)
                                 val jobj = JSONObject(jstr)
                                 val cmd = jobj.getString("cmd")
@@ -1354,7 +1367,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                             .getJSONObject(13).getString("url")
                                     }
                                     catch (e0: Exception) {
-                                    e0.printStackTrace()
+                                        e0.printStackTrace()
                                     }
                                     val danmu = jobj.getJSONArray("info").getString(1)
 
@@ -1365,18 +1378,18 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                     if (isRecording) {
                                         try {
                                             val dir =
-                                                    File("${Environment.getExternalStorageDirectory().path}/DDPlayer/Records/$roomId/")
+                                                File("${Environment.getExternalStorageDirectory().path}/DDPlayer/Records/$roomId/")
                                             if (!dir.exists()) dir.mkdirs()
 
                                             val cacheFile = File(dir, "$startTime-danmu.txt")
                                             val writer = FileWriter(cacheFile, true)
                                             writer.write(
-                                                    "${
-                                                        RecordingUtils.minuteString(
-                                                                recordingDurationLong
-                                                                                   )
-                                                    } $danmu\n"
-                                                        )
+                                                "${
+                                                    RecordingUtils.minuteString(
+                                                        recordingDurationLong
+                                                    )
+                                                } $danmu\n"
+                                            )
                                             writer.close()
                                         }
                                         catch (e: Exception) {
@@ -1393,18 +1406,18 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                     if (isRecording) {
                                         try {
                                             val dir =
-                                                    File("${Environment.getExternalStorageDirectory().path}/DDPlayer/Records/$roomId/")
+                                                File("${Environment.getExternalStorageDirectory().path}/DDPlayer/Records/$roomId/")
                                             if (!dir.exists()) dir.mkdirs()
 
                                             val cacheFile = File(dir, "$startTime-danmu.txt")
                                             val writer = FileWriter(cacheFile, true)
                                             writer.write(
-                                                    "${
-                                                        RecordingUtils.minuteString(
-                                                                recordingDurationLong
-                                                                                   )
-                                                    } [SC] $danmu\n"
-                                                        )
+                                                "${
+                                                    RecordingUtils.minuteString(
+                                                        recordingDurationLong
+                                                    )
+                                                } [SC] $danmu\n"
+                                            )
                                             writer.close()
                                         }
                                         catch (e: Exception) {
@@ -1426,8 +1439,8 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
 
                 override fun onFailure(
-                        webSocket: WebSocket, t: Throwable, response: Response?
-                                      ) {
+                    webSocket: WebSocket, t: Throwable, response: Response?
+                ) {
                     super.onFailure(webSocket, t, response)
                     Log.d("danmu", "$roomId fail ${t.message}")
                     t.printStackTrace()
@@ -1442,16 +1455,16 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
 
                 override fun onClosing(
-                        webSocket: WebSocket, code: Int, reason: String
-                                      ) {
+                    webSocket: WebSocket, code: Int, reason: String
+                ) {
                     super.onClosing(webSocket, code, reason)
                     Log.d("danmu", "closing")
 
                 }
 
                 override fun onClosed(
-                        webSocket: WebSocket, code: Int, reason: String
-                                     ) {
+                    webSocket: WebSocket, code: Int, reason: String
+                ) {
                     super.onClosed(webSocket, code, reason)
                     Log.d("danmu", "close")
 //                __handler.post {
@@ -1534,9 +1547,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 //        app:layout_constraintWidth_percent=".2"
         val layoutParams = danmuView.layoutParams as LayoutParams
         layoutParams.horizontalBias =
-                if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 1) 0f else 1f
+            if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 1) 0f else 1f
         layoutParams.verticalBias =
-                if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 2) 0f else 1f
+            if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 2) 0f else 1f
         layoutParams.matchConstraintPercentWidth = playerOptions.danmuWidth
         layoutParams.matchConstraintPercentHeight = playerOptions.danmuHeight
 
@@ -1544,7 +1557,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
         val recordingViewLayoutParams = recordingView.layoutParams as LayoutParams
         recordingViewLayoutParams.horizontalBias =
-                if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 1) 1f else 0f
+            if (playerOptions.danmuPosition == 0 || playerOptions.danmuPosition == 1) 1f else 0f
         recordingView.layoutParams = recordingViewLayoutParams
 
         val jstr = Gson().toJson(playerOptions)
