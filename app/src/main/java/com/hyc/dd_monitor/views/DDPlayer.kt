@@ -965,38 +965,35 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             val file = it.split(".")
                             format = file[1]
                             if (format == "m3u8") format = "hls"
-                            val parts = file[0].split('_')
-                            if (parts.size == 4) {
-                                when (parts[3]) {
-                                    "4000" -> {
-                                        ql = "蓝光"
-                                        realQn = 400
-                                        qn = 400
-                                    }
-
-                                    "2500" -> {
-                                        ql = "超清"
-                                        realQn = 250
-                                        qn = 250
-                                    }
-
-                                    "1500" -> {
-                                        ql = "高清"
-                                        realQn = 150
-                                        qn = 150
-                                    }
-
-                                    "bluray" -> {
-                                        ql = "二压原画"
-                                        realQn = 10000
-                                        qn = 10000
-                                    }
+                            val fileName = file[0]
+                            when {
+                                fileName.endsWith("_4000") -> {
+                                    ql = "蓝光"
+                                    realQn = 400
                                 }
-                            } else {
-                                ql = "原画"
-                                realQn = 10000
-                                qn = 10000
+
+                                fileName.endsWith("_2500") -> {
+                                    ql = "超清"
+                                    realQn = 250
+                                }
+
+                                fileName.endsWith("_1500") -> {
+                                    ql = "高清"
+                                    realQn = 150
+                                }
+
+                                fileName.endsWith("_bluray", ignoreCase = true) -> {
+                                    ql = "二压原画"
+                                    realQn = 10000
+                                    qn = 10000
+                                }
+
+                                else -> {
+                                    ql = "原画"
+                                    realQn = 10000
+                                }
                             }
+                            qn = realQn
                         }
                     }
                     catch (e: Exception) {
