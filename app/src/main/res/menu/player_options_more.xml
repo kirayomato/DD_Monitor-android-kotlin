@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/audio_only"
+        android:title="仅声音"
+        />
+    <item
         android:id="@+id/refresh_btn"
         android:title="刷新"
         />

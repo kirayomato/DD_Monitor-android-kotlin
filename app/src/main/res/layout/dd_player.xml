@@ -12,6 +12,31 @@
         android:id="@+id/dd_player_view"
         app:use_controller="false" />
 
+    <!-- 仅声音模式占位图：覆盖画面区域，弹幕与控制条仍在其上层 -->
+    <LinearLayout
+        android:id="@+id/audio_only_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#1A1A1A"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="仅声音"
+            android:src="@drawable/audio_only_placeholder_icon" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="仅声音"
+            android:textColor="#B3FFFFFF"
+            android:textSize="14sp" />
+    </LinearLayout>
+
     <!--    <TextView-->
     <!--        android:id="@+id/danmu_textView"-->
     <!--        android:layout_width="0dp"-->
@@ -164,6 +189,16 @@
             android:text="高清"
             android:textSize="11sp"
             android:id="@+id/qn_btn" />
+
+        <Button
+            android:layout_width="30dp"
+            android:layout_height="match_parent"
+            android:padding="0dp"
+            android:background="@android:color/transparent"
+            android:textColor="#ffffff"
+            android:text="仅声"
+            android:textSize="11sp"
+            android:id="@+id/audio_only_btn" />
 
         <Button
             android:layout_width="wrap_content"

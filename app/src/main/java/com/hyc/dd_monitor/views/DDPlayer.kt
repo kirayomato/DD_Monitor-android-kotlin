@@ -35,6 +35,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -44,6 +45,7 @@ import com.google.gson.Gson
 import com.hyc.dd_monitor.R
 import com.hyc.dd_monitor.headers
 import com.hyc.dd_monitor.models.PlayerOptions
+import com.hyc.dd_monitor.utils.LiveAppPlayInfo
 import com.hyc.dd_monitor.utils.RecordingUtils
 import okhttp3.Call
 import okhttp3.Callback
@@ -125,6 +127,28 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
     var playerOptions = PlayerOptions()
 
+    var onAudioOnlyChangeListener: (() -> Unit)? = null
+
+    // 仅声音走 App 接口，普通播放继续用 Web 接口
+    // 默认开启且不进设置序列化，重启后回到默认状态
+    var audioOnly: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            audioOnlyBtn.setTextColor(if (value) 0xFF4DD0E1.toInt() else 0xFFFFFFFF.toInt())
+            updateAudioOnlyPlaceholder()
+            audioCandidateUrls = emptyList()
+            audioUrlIndex = 0
+            onAudioOnlyChangeListener?.invoke()
+            if (isRecording) isRecording = false
+            if (playing && roomId != null) {
+                this.roomId = roomId
+            }
+        }
+
+    private var audioCandidateUrls: List<String> = emptyList()
+    private var audioUrlIndex = 0
+
     // 刷新画质
     var qn: Int = 150
         set(value) {
@@ -182,6 +206,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         }
 
     var qnBtn: Button
+    var audioOnlyBtn: Button
+
+    var audioOnlyPlaceholder: View
 
     var isHiddenBarBtns = false
 
@@ -223,6 +250,10 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 //        volumeBar = findViewById(R.id.volume_bar)
 //        volumeSlider = findViewById(R.id.volume_slider)
         qnBtn = findViewById(R.id.qn_btn)
+        audioOnlyBtn = findViewById(R.id.audio_only_btn)
+        audioOnlyBtn.setTextColor(if (audioOnly) 0xFF4DD0E1.toInt() else 0xFFFFFFFF.toInt())
+        audioOnlyPlaceholder = findViewById(R.id.audio_only_placeholder)
+        updateAudioOnlyPlaceholder()
 
         recordingView = findViewById(R.id.recording_view)
 //        recordingDuration = findViewById(R.id.recording_duration_textview)
@@ -394,6 +425,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             val pop = PopupMenu(context, playerNameBtn)
             val menuId = if (isHiddenBarBtns) R.menu.player_options_more else R.menu.player_options
             pop.menuInflater.inflate(menuId, pop.menu)
+            pop.menu.findItem(R.id.audio_only)?.let {
+                it.title = if (audioOnly) "仅声音（已开）" else "仅声音"
+            }
 //            if (player != null ) { // && player?.isPlaying == true
 //                if (recordingTimer == null) {
 //                    pop.menu.add(0, 666, 0, "开始录制(beta)")
@@ -403,6 +437,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 //            }
 
             pop.setOnMenuItemClickListener {
+                if (it.itemId == R.id.audio_only) {
+                    audioOnly = !audioOnly
+                }
                 if (it.itemId == R.id.window_close) {
                     roomId = null
                     context.getSharedPreferences("sp", AppCompatActivity.MODE_PRIVATE).edit {
@@ -632,6 +669,11 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             showQnMenu()
         }
 
+        // 仅声音按钮
+        audioOnlyBtn.setOnClickListener {
+            audioOnly = !audioOnly
+        }
+
         // 读取播放器设置
 //        context.getSharedPreferences("sp", AppCompatActivity.MODE_PRIVATE)
 //            .getString("opts${this.playerId}", "")?.let {
@@ -726,6 +768,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
             }
             field = value
+            updateAudioOnlyPlaceholder()
             // 初始化播放器相关、弹幕socket相关的对象
             initPlayer()
 
@@ -749,6 +792,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             }
             catch (e: Exception) {
                 field = null
+                updateAudioOnlyPlaceholder()
                 Log.e("room init", e.toString())
                 return
             }
@@ -915,11 +959,17 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         recordingDurationLong = 0L
 
         // 加载视频流信息
-        OkHttpClient().newCall(
+        val playRequest = if (audioOnly) {
+            Request.Builder()
+                .url(LiveAppPlayInfo.playInfoUrl(roomId!!, qn))
+                .headers(LiveAppPlayInfo.appHeaders).build()
+        }
+        else {
             Request.Builder()
                 .url("https://api.live.bilibili.com/room/v1/Room/playUrl?cid=$roomId&qn=$qn&platform=web")
                 .headers(headers).build()
-        ).enqueue(object : Callback {
+        }
+        OkHttpClient().newCall(playRequest).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 Log.d("Exception", "Request failed: $e")
                 myHandler.post {
@@ -937,17 +987,27 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
                 response.body.let { it2 ->
                     var url = ""
+                    var playInfoQn = 0
                     try {
-                        val urlList =
-                            JSONObject(it2.string()).getJSONObject("data").getJSONArray("durl")
-                        for (i in 0 until urlList.length()) {
-                            val tURL = urlList.getJSONObject(i).getString("url")
-                            if ("gotcha" in tURL.substringBefore('?') || i == urlList.length() - 1) {
-                                url = tURL
-                                break
+                        val bodyString = it2.string()
+                        if (audioOnly) {
+                            val info = LiveAppPlayInfo.parsePlayInfo(bodyString, qn)
+                            audioCandidateUrls = info.urls
+                            audioUrlIndex = 0
+                            playInfoQn = info.currentQn
+                            url = info.urls.first()
+                        }
+                        else {
+                            val urlList =
+                                JSONObject(bodyString).getJSONObject("data").getJSONArray("durl")
+                            for (i in 0 until urlList.length()) {
+                                val tURL = urlList.getJSONObject(i).getString("url")
+                                if ("gotcha" in tURL.substringBefore('?') || i == urlList.length() - 1) {
+                                    url = tURL
+                                    break
+                                }
                             }
                         }
-
                     }
                     catch (e: Exception) {
                         Log.d("Exception", "Request failed: $e")
@@ -961,46 +1021,74 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                     var ql = ""
                     var format = ""
                     try {
-                        """(live_[^/?]+)""".toRegex().find(url)?.groupValues?.get(1)?.let {
-                            val file = it.split(".")
-                            format = file[1]
-                            if (format == "m3u8") format = "hls"
-                            val fileName = file[0]
-                            when {
-                                fileName.endsWith("_4000") -> {
-                                    ql = "蓝光"
-                                    realQn = 400
-                                }
-
-                                fileName.endsWith("_2500") -> {
-                                    ql = "超清"
-                                    realQn = 250
-                                }
-
-                                fileName.endsWith("_1500") -> {
-                                    ql = "高清"
-                                    realQn = 150
-                                }
-
-                                fileName.endsWith("_bluray", ignoreCase = true) -> {
-                                    ql = "二压原画"
-                                    realQn = 10000
-                                    qn = 10000
-                                }
-
-                                else -> {
-                                    ql = "原画"
-                                    realQn = 10000
-                                }
+                        if (audioOnly) {
+                            // 纯音频流的 base_url 不随画质变化，只能读响应的 current_qn
+                            format = "flv"
+                            realQn = if (playInfoQn > 0) playInfoQn else qn
+                            ql = when (realQn) {
+                                10000 -> "原画"
+                                400 -> "蓝光"
+                                250 -> "超清"
+                                150 -> "高清"
+                                else -> "画质"
                             }
                             qn = realQn
+                        }
+                        else {
+                            """(live_[^/?]+)""".toRegex().find(url)?.groupValues?.get(1)?.let {
+                                val file = it.split(".")
+                                format = file[1]
+                                if (format == "m3u8") format = "hls"
+                                val fileName = file[0]
+                                when {
+                                    fileName.endsWith("_4000") -> {
+                                        ql = "蓝光"
+                                        realQn = 400
+                                    }
+
+                                    fileName.endsWith("_2500") -> {
+                                        ql = "超清"
+                                        realQn = 250
+                                    }
+
+                                    fileName.endsWith("_1500") -> {
+                                        ql = "高清"
+                                        realQn = 150
+                                    }
+
+                                    fileName.endsWith("_bluray", ignoreCase = true) -> {
+                                        ql = "二压原画"
+                                        realQn = 10000
+                                        qn = 10000
+                                    }
+
+                                    else -> {
+                                        ql = "原画"
+                                        realQn = 10000
+                                    }
+                                }
+                                qn = realQn
+                            }
                         }
                     }
                     catch (e: Exception) {
                         Log.d("Exception", "URL parsing error: $e")
                     }
-                    val dataSourceFactory =
-                        DefaultDataSource.Factory(context).setTransferListener(transferListener)
+                    val dataSourceFactory: DefaultDataSource.Factory = if (audioOnly) {
+                        DefaultDataSource.Factory(
+                            context,
+                            DefaultHttpDataSource.Factory().setDefaultRequestProperties(
+                                mapOf(
+                                    "User-Agent" to LiveAppPlayInfo.USER_AGENT,
+                                    "Referer" to "https://live.bilibili.com/"
+                                )
+                            )
+                        )
+                    }
+                    else {
+                        DefaultDataSource.Factory(context)
+                    }
+                    dataSourceFactory.setTransferListener(transferListener)
                     val mediaSourceFactory =
                         DefaultMediaSourceFactory(context).setDataSourceFactory(
                             dataSourceFactory
@@ -1008,7 +1096,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
 
                     myHandler.post {
-                        addMsg("[系统] 成功获得播放链接:${url.substringBefore('?')}，当前画质：${ql}，格式：${format}")
+                        addMsg("[系统] 成功获得播放链接:${url.substringBefore('?')}，当前画质：${ql}，格式：${format}，${if (audioOnly) "仅声音" else "音视频"}")
                         player =
                             ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory)
                                 .build()
@@ -1042,8 +1130,19 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                             player!!.addListener(object : Player.Listener {
                                 override fun onPlayerError(error: PlaybackException) {
                                     super.onPlayerError(error)
-                                    // 在出现错误时自动刷新播放器
-                                    refreshPlayer("ERROR:${error}")
+                                    // CDN 节点可能拒绝连接，先换同一批地址里的下一个 host
+                                    if (audioOnly && audioUrlIndex + 1 < audioCandidateUrls.size) {
+                                        audioUrlIndex += 1
+                                        val next = audioCandidateUrls[audioUrlIndex]
+                                        Log.d("proxyurl", "switch cdn: $next")
+                                        player?.setMediaItem(MediaItem.fromUri(next))
+                                        player?.prepare()
+                                        player?.play()
+                                    }
+                                    else {
+                                        // 在出现错误时自动刷新播放器
+                                        refreshPlayer("ERROR:${error}")
+                                    }
                                 }
                             })
                             playing = true
@@ -1111,7 +1210,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
 
                         OkHttpClient().newCall(
-                            Request.Builder().headers(liveHeaders.build()).url(url).build()
+                            Request.Builder()
+                                .headers(if (audioOnly) LiveAppPlayInfo.streamHeaders else liveHeaders.build())
+                                .url(url).build()
                         ).enqueue(object : Callback {
                             override fun onFailure(call: Call, e: IOException) {
                                 Log.d("debug54", "response onFailure")
@@ -1144,6 +1245,15 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                     while (true) {
                                         len = byteStream.read(buf)
                                         if (len == -1) break
+
+                                        // CDN 拒绝时回的是 HTML 错误页，不能当成录像内容
+                                        if (!loaded && audioOnly && len >= 3 &&
+                                            !(buf[0] == 'F'.code.toByte() &&
+                                                    buf[1] == 'L'.code.toByte() &&
+                                                    buf[2] == 'V'.code.toByte())
+                                        ) {
+                                            throw IOException("CDN 返回的不是 FLV 流")
+                                        }
 
                                         total += len
                                         outputStream.write(buf, 0, len)
@@ -1505,11 +1615,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
     // 宽高变化时调用，调整工具条，使得按钮隐藏，不超出宽度
     fun adjustControlBar() {
         Log.d("ddplayer", "width $width ${context.resources.displayMetrics.density}")
-        if (width < context.resources.displayMetrics.density * 30 * 5) {
+        if (width < context.resources.displayMetrics.density * 30 * 6) {
             refreshBtn.visibility = GONE
             volumeBtn.visibility = GONE
             danmuBtn.visibility = GONE
             qnBtn.visibility = GONE
+            audioOnlyBtn.visibility = GONE
             isHiddenBarBtns = true
         }
         else {
@@ -1517,8 +1628,15 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             volumeBtn.visibility = VISIBLE
             danmuBtn.visibility = VISIBLE
             qnBtn.visibility = VISIBLE
+            audioOnlyBtn.visibility = VISIBLE
             isHiddenBarBtns = false
         }
+    }
+
+    // 仅声音模式占位图：挂了房间且开启仅声音时盖住画面区域
+    private fun updateAudioOnlyPlaceholder() {
+        audioOnlyPlaceholder.visibility =
+            if (audioOnly && roomId != null) VISIBLE else GONE
     }
 
     // 每当修改了播放器设置，做出相应的界面改变，然后保存设置

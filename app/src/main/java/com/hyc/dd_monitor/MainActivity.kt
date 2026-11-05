@@ -470,6 +470,29 @@ class MainActivity : AppCompatActivity() {
             pop.show()
         }
 
+        // 全局仅声音按钮
+        val audioOnlyBtn = findViewById<Button>(R.id.audio_only_btn)
+        fun syncAudioOnlyBtn() {
+            val anyOn = ddLayout.players.any { it.audioOnly }
+            audioOnlyBtn.setTextColor(if (anyOn) 0xFF4DD0E1.toInt() else 0xFFFFFFFF.toInt())
+        }
+        for (p in ddLayout.players) {
+            p.onAudioOnlyChangeListener = { syncAudioOnlyBtn() }
+        }
+        audioOnlyBtn.setOnClickListener {
+            val enable = !ddLayout.players.any { it.audioOnly }
+            for (p in ddLayout.players) {
+                p.audioOnly = enable
+            }
+            syncAudioOnlyBtn()
+            Toast.makeText(
+                this,
+                if (enable) "已全部切换为仅声音" else "已全部恢复音视频",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        syncAudioOnlyBtn()
+
         // 关于按钮
         val aboutBtn = findViewById<Button>(R.id.about_btn)
         aboutBtn.typeface = typeface
