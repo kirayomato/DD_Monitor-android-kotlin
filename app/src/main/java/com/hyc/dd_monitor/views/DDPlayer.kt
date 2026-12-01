@@ -30,6 +30,7 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -148,6 +149,12 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
     private var audioCandidateUrls: List<String> = emptyList()
     private var audioUrlIndex = 0
+
+    // 老 Web 接口取不到地址时改走 App 接口（部分房间只下发 HLS）
+    private var forceAppForVideo = false
+
+    // 当前流的实际格式，HLS 是分片流，不能按裸字节录制
+    private var currentFormat = ""
 
     // 刷新画质
     var qn: Int = 150
@@ -465,8 +472,13 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 }
                 // 开始录制
                 if (it.itemId == 666) {
-                    isRecording = true
-                    roomId = roomId
+                    if (currentFormat == "hls") {
+                        Toast.makeText(context, "HLS 流暂不支持录像", Toast.LENGTH_SHORT).show()
+                    }
+                    else {
+                        isRecording = true
+                        roomId = roomId
+                    }
                 }
                 // 结束录像
                 if (it.itemId == 999) {
@@ -754,6 +766,10 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                     qn = 150
                     playerOptions = PlayerOptions()
                     notifyPlayerOptionsChange()
+                    forceAppForVideo = false
+                    currentFormat = ""
+                    audioCandidateUrls = emptyList()
+                    audioUrlIndex = 0
                 }
                 // 新的id则弹幕清屏
                 danmuList.removeAll(danmuList)
@@ -959,9 +975,11 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         recordingDurationLong = 0L
 
         // 加载视频流信息
-        val playRequest = if (audioOnly) {
+        // 仅声音恒走 App 接口；音视频默认走 Web 接口，取不到地址才回退到 App 接口
+        val useAppApi = audioOnly || forceAppForVideo
+        val playRequest = if (useAppApi) {
             Request.Builder()
-                .url(LiveAppPlayInfo.playInfoUrl(roomId!!, qn))
+                .url(LiveAppPlayInfo.playInfoUrl(roomId!!, qn, onlyAudio = audioOnly))
                 .headers(LiveAppPlayInfo.appHeaders).build()
         }
         else {
@@ -988,18 +1006,34 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                 response.body.let { it2 ->
                     var url = ""
                     var playInfoQn = 0
+                    var streamFormat = ""
+                    var errorMsg = ""
                     try {
                         val bodyString = it2.string()
-                        if (audioOnly) {
+                        if (useAppApi) {
                             val info = LiveAppPlayInfo.parsePlayInfo(bodyString, qn)
+                            // 服务端没有纯音频轨时不硬撑，退回音视频重连一次
+                            if (audioOnly && info.format == "hls") {
+                                myHandler.post {
+                                    addMsg("[系统] 该房间无纯音频流，已转为音视频播放")
+                                    audioOnly = false
+                                    this@DDPlayer.roomId = this@DDPlayer.roomId
+                                }
+                                return
+                            }
+                            streamFormat = info.format
                             audioCandidateUrls = info.urls
                             audioUrlIndex = 0
                             playInfoQn = info.currentQn
                             url = info.urls.first()
                         }
                         else {
-                            val urlList =
-                                JSONObject(bodyString).getJSONObject("data").getJSONArray("durl")
+                            val urlJson = JSONObject(bodyString)
+                            val code = urlJson.optInt("code", 0)
+                            if (code != 0) {
+                                throw IllegalStateException("code=$code ${urlJson.optString("message")}")
+                            }
+                            val urlList = urlJson.getJSONObject("data").getJSONArray("durl")
                             for (i in 0 until urlList.length()) {
                                 val tURL = urlList.getJSONObject(i).getString("url")
                                 if ("gotcha" in tURL.substringBefore('?') || i == urlList.length() - 1) {
@@ -1011,19 +1045,33 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                     }
                     catch (e: Exception) {
                         Log.d("Exception", "Request failed: $e")
-                        myHandler.post {
-                            addMsg("[系统] 获取播放链接失败，${e}")
-                        }
+                        errorMsg = e.message ?: e.toString()
                     }
-                    if (url.isEmpty()) return
+                    if (url.isEmpty()) {
+                        val reason = errorMsg.ifEmpty { "无可用地址" }
+                        if (!useAppApi) {
+                            // Web 接口对部分房间直接报错，换 App 接口再连一次
+                            myHandler.post {
+                                addMsg("[系统] Web 接口取不到地址($reason)，改用 App 接口")
+                                forceAppForVideo = true
+                                this@DDPlayer.roomId = this@DDPlayer.roomId
+                            }
+                        }
+                        else {
+                            myHandler.post {
+                                addMsg("[系统] 获取播放链接失败，$reason")
+                            }
+                        }
+                        return
+                    }
 
                     Log.d("proxyurl", url)
                     var ql = ""
                     var format = ""
                     try {
-                        if (audioOnly) {
-                            // 纯音频流的 base_url 不随画质变化，只能读响应的 current_qn
-                            format = "flv"
+                        if (useAppApi) {
+                            // App 接口的 base_url 不随画质变化，只能读响应的 current_qn
+                            format = streamFormat
                             realQn = if (playInfoQn > 0) playInfoQn else qn
                             ql = when (realQn) {
                                 10000 -> "原画"
@@ -1074,7 +1122,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                     catch (e: Exception) {
                         Log.d("Exception", "URL parsing error: $e")
                     }
-                    val dataSourceFactory: DefaultDataSource.Factory = if (audioOnly) {
+                    val dataSourceFactory: DefaultDataSource.Factory = if (useAppApi) {
                         DefaultDataSource.Factory(
                             context,
                             DefaultHttpDataSource.Factory().setDefaultRequestProperties(
@@ -1122,20 +1170,40 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                         }
                     }, 1000)
 
+                    // HLS 是分片流，裸字节录制拿到的只是播放列表文本，直接取消
+                    currentFormat = format
+                    if (format == "hls" && isRecording) {
+                        isRecording = false
+                        myHandler.post {
+                            Toast.makeText(context, "HLS 流不支持录像，已取消", Toast.LENGTH_SHORT)
+                                .show()
+                        }
+                    }
+
+                    // HLS 显式给 mimeType，避免地址不带 .m3u8 后缀时被当成普通流处理
+                    fun mediaItemOf(target: String): MediaItem =
+                        if (format == "hls") {
+                            MediaItem.Builder().setUri(target)
+                                .setMimeType(MimeTypes.APPLICATION_M3U8).build()
+                        }
+                        else {
+                            MediaItem.fromUri(target)
+                        }
+
                     if (!isRecording) {
                         // 刷新播放器的函数
 
                         myHandler.post {
-                            player!!.setMediaItem(MediaItem.fromUri(url))
+                            player!!.setMediaItem(mediaItemOf(url))
                             player!!.addListener(object : Player.Listener {
                                 override fun onPlayerError(error: PlaybackException) {
                                     super.onPlayerError(error)
                                     // CDN 节点可能拒绝连接，先换同一批地址里的下一个 host
-                                    if (audioOnly && audioUrlIndex + 1 < audioCandidateUrls.size) {
+                                    if (useAppApi && audioUrlIndex + 1 < audioCandidateUrls.size) {
                                         audioUrlIndex += 1
                                         val next = audioCandidateUrls[audioUrlIndex]
                                         Log.d("proxyurl", "switch cdn: $next")
-                                        player?.setMediaItem(MediaItem.fromUri(next))
+                                        player?.setMediaItem(mediaItemOf(next))
                                         player?.prepare()
                                         player?.play()
                                     }
@@ -1211,7 +1279,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
 
                         OkHttpClient().newCall(
                             Request.Builder()
-                                .headers(if (audioOnly) LiveAppPlayInfo.streamHeaders else liveHeaders.build())
+                                .headers(if (useAppApi) LiveAppPlayInfo.streamHeaders else liveHeaders.build())
                                 .url(url).build()
                         ).enqueue(object : Callback {
                             override fun onFailure(call: Call, e: IOException) {
@@ -1247,7 +1315,7 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
                                         if (len == -1) break
 
                                         // CDN 拒绝时回的是 HTML 错误页，不能当成录像内容
-                                        if (!loaded && audioOnly && len >= 3 &&
+                                        if (!loaded && useAppApi && len >= 3 &&
                                             !(buf[0] == 'F'.code.toByte() &&
                                                     buf[1] == 'L'.code.toByte() &&
                                                     buf[2] == 'V'.code.toByte())

@@ -28,7 +28,8 @@ object LiveAppPlayInfo {
         .add("Referer", "https://live.bilibili.com/")
         .build()
 
-    data class PlayInfo(val urls: List<String>, val currentQn: Int)
+    // format 为 "flv" 或 "hls"；HLS 是分片流，不能按裸字节录制
+    data class PlayInfo(val urls: List<String>, val currentQn: Int, val format: String)
 
     // only_audio 只有 App 接口支持，Web 接口传了也不生效
     fun playInfoUrl(roomId: String, qn: Int, onlyAudio: Boolean = true): String {
@@ -73,40 +74,54 @@ object LiveAppPlayInfo {
         val playurl = data.optJSONObject("playurl_info")?.optJSONObject("playurl")
             ?: throw IllegalStateException("房间未开播或不下发播放地址")
 
-        val urls = mutableListOf<String>()
-        val streams = playurl.optJSONArray("stream")
-        if (streams != null) {
-            for (i in 0 until streams.length()) {
-                val stream = streams.optJSONObject(i) ?: continue
-                if (stream.optString("protocol_name") != "http_stream") continue
-                val formats = stream.optJSONArray("format") ?: continue
-                for (j in 0 until formats.length()) {
-                    val format = formats.optJSONObject(j) ?: continue
-                    if (format.optString("format_name") != "flv") continue
-                    val codecs = format.optJSONArray("codec") ?: continue
-                    for (k in 0 until codecs.length()) {
-                        val codec = codecs.optJSONObject(k) ?: continue
-                        if (codec.optString("codec_name") != "avc") continue
-                        val baseUrl = codec.optString("base_url")
-                        if (baseUrl.isEmpty()) continue
-                        val urlInfos = codec.optJSONArray("url_info") ?: continue
-                        for (m in 0 until urlInfos.length()) {
-                            val info = urlInfos.optJSONObject(m) ?: continue
-                            val host = info.optString("host")
-                            if (host.isEmpty()) continue
-                            urls.add(host + baseUrl + info.optString("extra"))
-                        }
-                    }
-                }
-            }
+        // 优先 FLV：可延续裸字节录制；部分房间只下发 HLS，只能退而求其次
+        var urls = collectUrls(playurl, "http_stream", "flv", arrayOf("avc"))
+        var format = "flv"
+        if (urls.isEmpty()) {
+            urls = collectUrls(playurl, "http_hls", "fmp4", arrayOf("avc", "hevc"))
+            format = "hls"
         }
-        if (urls.isEmpty()) throw IllegalStateException("no flv url in response")
+        if (urls.isEmpty()) throw IllegalStateException("no playable url in response")
 
         val currentQn = playurl.optInt("current_qn", 0)
             .takeIf { it > 0 }
             ?: data.optInt("current_qn", 0).takeIf { it > 0 }
             ?: fallbackQn
-        return PlayInfo(urls.distinct(), currentQn)
+        return PlayInfo(urls.distinct(), currentQn, format)
+    }
+
+    private fun collectUrls(
+        playurl: JSONObject,
+        protocolName: String,
+        formatName: String,
+        codecNames: Array<String>
+    ): List<String> {
+        val urls = mutableListOf<String>()
+        val streams = playurl.optJSONArray("stream") ?: return urls
+        for (i in 0 until streams.length()) {
+            val stream = streams.optJSONObject(i) ?: continue
+            if (stream.optString("protocol_name") != protocolName) continue
+            val formats = stream.optJSONArray("format") ?: continue
+            for (j in 0 until formats.length()) {
+                val format = formats.optJSONObject(j) ?: continue
+                if (format.optString("format_name") != formatName) continue
+                val codecs = format.optJSONArray("codec") ?: continue
+                for (k in 0 until codecs.length()) {
+                    val codec = codecs.optJSONObject(k) ?: continue
+                    if (codec.optString("codec_name") !in codecNames) continue
+                    val baseUrl = codec.optString("base_url")
+                    if (baseUrl.isEmpty()) continue
+                    val urlInfos = codec.optJSONArray("url_info") ?: continue
+                    for (m in 0 until urlInfos.length()) {
+                        val info = urlInfos.optJSONObject(m) ?: continue
+                        val host = info.optString("host")
+                        if (host.isEmpty()) continue
+                        urls.add(host + baseUrl + info.optString("extra"))
+                    }
+                }
+            }
+        }
+        return urls
     }
 
     private fun md5(input: String): String {
