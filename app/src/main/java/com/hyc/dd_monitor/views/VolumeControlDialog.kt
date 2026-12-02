@@ -5,8 +5,10 @@ import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
 import android.widget.Button
+import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.TextView
+import android.view.inputmethod.EditorInfo
 import com.hyc.dd_monitor.R
 
 class VolumeControlDialog(context: Context) : Dialog(context) {
@@ -21,15 +23,15 @@ class VolumeControlDialog(context: Context) : Dialog(context) {
 
         findViewById<TextView>(R.id.dialog_title).text = title
 
-        val textView = findViewById<TextView>(R.id.dialog_volume_textview)
-        textView.text = volume.toString()
+        val textView = findViewById<EditText>(R.id.dialog_volume_textview)
+        textView.setText(volume.toString())
 
         val slider = findViewById<SeekBar>(R.id.dialog_volume_slider)
         slider.progress = volume
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(p0: SeekBar?, p1: Int, p2: Boolean) {
                 onSeekBarListener?.onProgressChanged(p0, p1, p2)
-                textView.text = p1.toString()
+                textView.setText(p1.toString())
             }
 
             override fun onStartTrackingTouch(p0: SeekBar?) {
@@ -41,6 +43,28 @@ class VolumeControlDialog(context: Context) : Dialog(context) {
             }
 
         })
+
+        val applyInput: () -> Unit = {
+            val v = textView.text.toString().toIntOrNull()?.coerceIn(0, 100) ?: slider.progress
+            textView.setText(v.toString())
+            if (slider.progress != v) {
+                slider.progress = v
+                onSeekBarListener?.onProgressChanged(slider, v, true)
+                onSeekBarListener?.onStopTrackingTouch(slider)
+            }
+        }
+        textView.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                applyInput()
+                true
+            } else false
+        }
+        textView.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) applyInput()
+        }
+        textView.setOnClickListener {
+            textView.selectAll()
+        }
 
         val muteBtn = findViewById<Button>(R.id.mute_btn)
         muteBtn.typeface = Typeface.createFromAsset(context.assets, "iconfont.ttf")
