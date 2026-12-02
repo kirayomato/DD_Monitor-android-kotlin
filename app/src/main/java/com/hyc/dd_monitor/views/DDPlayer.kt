@@ -370,7 +370,9 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
         // 音量调节
         volumeChangedListener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(p0: SeekBar?, p1: Int, p2: Boolean) {
-                player?.volume = if (isGlobalMuted) 0f else p1.toFloat() / 100f
+                // 拖动过程中实时生效，不写盘
+                playerOptions.volume = p1.toFloat() / 100f
+                player?.volume = if (isGlobalMuted) 0f else playerOptions.volume
             }
 
             override fun onStartTrackingTouch(p0: SeekBar?) {
@@ -378,13 +380,10 @@ class DDPlayer(context: Context, playerId: Int) : ConstraintLayout(context) {
             }
 
             override fun onStopTrackingTouch(p0: SeekBar?) {
-//                volumeAdjusting = false
-//                showControlBar()
-//                if (p0 != null && p0 != volumeSlider) {
-//                    volumeSlider.progress = p0.progress
-//                }
                 playerOptions.volume = p0!!.progress.toFloat() / 100f
                 player?.volume = if (isGlobalMuted) 0f else playerOptions.volume
+                // 松手后持久化
+                notifyPlayerOptionsChange()
             }
         }
 

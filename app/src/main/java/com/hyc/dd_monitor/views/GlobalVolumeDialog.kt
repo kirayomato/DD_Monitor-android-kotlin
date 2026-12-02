@@ -4,9 +4,12 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.*
 import com.hyc.dd_monitor.R
 
@@ -38,13 +41,55 @@ class GlobalVolumeDialog(context: Context, val ddLayout: DDLayout) : Dialog(cont
                 val volume = (p.playerOptions.volume * 100f).toInt()
                 val slider = view.findViewById<SeekBar>(R.id.dialog_volume_slider)
                 slider.progress = volume
-                val textView = view.findViewById<TextView>(R.id.dialog_volume_textview)
-                textView.text = volume.toString()
+                val textView = view.findViewById<EditText>(R.id.dialog_volume_textview)
+                textView.setText(volume.toString())
+                textView.setOnClickListener { textView.selectAll() }
+
+                // 用一个标记避免程序化 setText 触发 TextWatcher 造成循环
+                var updatingText = false
+
+                val applyInput: () -> Unit = {
+                    val v = textView.text.toString().toIntOrNull()?.coerceIn(0, 100)
+                        ?: slider.progress
+                    updatingText = true
+                    textView.setText(v.toString())
+                    updatingText = false
+                    if (slider.progress != v) {
+                        slider.progress = v
+                        p.volumeChangedListener.onProgressChanged(slider, v, true)
+                        p.volumeChangedListener.onStopTrackingTouch(slider)
+                    }
+                }
+                // 输入即实时生效，无需回车
+                textView.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        if (updatingText) return
+                        val v = s?.toString()?.toIntOrNull() ?: return
+                        val clamped = v.coerceIn(0, 100)
+                        if (slider.progress == clamped) return
+                        slider.progress = clamped
+                        p.volumeChangedListener.onProgressChanged(slider, clamped, true)
+                        p.volumeChangedListener.onStopTrackingTouch(slider)
+                    }
+                })
+                textView.setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == EditorInfo.IME_ACTION_DONE) {
+                        applyInput()
+                        true
+                    } else false
+                }
+                textView.setOnFocusChangeListener { _, hasFocus ->
+                    if (!hasFocus) applyInput()
+                }
 
                 slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener{
                     override fun onProgressChanged(p0: SeekBar?, p1: Int, p2: Boolean) {
                         slider.progress = p1
-                        textView.text = p1.toString()
+                        updatingText = true
+                        textView.setText(p1.toString())
+                        updatingText = false
                         p.volumeChangedListener.onProgressChanged(p0, p1, p2)
                     }
 
@@ -66,7 +111,7 @@ class GlobalVolumeDialog(context: Context, val ddLayout: DDLayout) : Dialog(cont
                         v = 50
                     }
                     slider.progress = v
-                    textView.text = v.toString()
+                    textView.setText(v.toString())
                     p.volumeChangedListener.onProgressChanged(slider, v, true)
                     p.volumeChangedListener.onStopTrackingTouch(slider)
                 }
